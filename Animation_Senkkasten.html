@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Druckluft-Senkkastengründung</title>
+<!--
+  Animation zur Stunde "Gründungsarten" (BG Bautechnik, Klasse 11, Woche 13).
+  Zeigt Schritt für Schritt, wie eine Druckluft- oder Senkkastengründung
+  funktioniert. Läuft OFFLINE: keine externen Dateien.
+
+  Steuerung:  Leertaste / Pfeil rechts / Presenter = weiter
+              Pfeil links = zurück   R = Neustart   W = Szene wiederholen
+              P = Pause   F = Vollbild   + / - = Tempo
+
+  Fachlich nach Fachkunde Bautechnik (FK), 18. Aufl., S. 178, Bild 3
+  (Begriffe: Druckluftschleuse, Senkkasten, Ballast, Aufstellebene,
+  Absenkebene, Druckluft, Schlammabsaugung, Wasserkanone, Arbeitsraum).
+  Nicht aus der FK, sondern ergänzt: Schneide, Glas-Vergleich, Druck
+  0,1 bar je Meter Wassersäule, Ablauf in der Schleuse, Caissonkrankheit.
+  Die Zahlen des Beispiels (Grundwasser 2 m, tragfähiger Boden ab 14 m,
+  Arbeitsraum 2,5 m hoch) sind erfunden und nur zur Veranschaulichung.
+-->
+<style>
+  :root {
+    --bg: #ffffff; --bar: #1d2733; --bar-ink: #e8eef4; --bar-btn: #2f3d4d; --bar-btn-h: #42566c;
+  }
+  html, body { margin: 0; height: 100%; background: var(--bg); }
+  body { display: flex; flex-direction: column; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; }
+  #buehne { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+  #stage { width: 100%; height: 100%; display: block; }
+  #leiste { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+            padding: 7px 12px; background: var(--bar); color: var(--bar-ink); font-size: 15px; }
+  #leiste button { font: inherit; font-size: 15px; color: var(--bar-ink); background: var(--bar-btn);
+                   border: 1px solid #55687d; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+  #leiste button:hover { background: var(--bar-btn-h); }
+  #leiste button:disabled { opacity: 0.35; cursor: not-allowed; }
+  #leiste .sp { flex: 1 1 auto; }
+  #leiste label { display: flex; align-items: center; gap: 6px; }
+  #leiste input[type=range] { width: 120px; }
+  #szene { opacity: 0.8; white-space: nowrap; }
+  text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+</style>
+</head>
+<body>
+<div id="buehne">
+  <svg id="stage" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-label="Animation Druckluft-Senkkastengründung">
+    <defs>
+      <pattern id="boden" width="26" height="22" patternUnits="userSpaceOnUse">
+        <rect width="26" height="22" fill="#EFEFEF"/>
+        <circle cx="7" cy="7" r="3.2" fill="none" stroke="#B5B5B5" stroke-width="1.3"/>
+        <circle cx="19" cy="15" r="1.6" fill="#B5B5B5"/>
+        <circle cx="20" cy="4" r="1.2" fill="#C4C4C4"/>
+      </pattern>
+      <pattern id="fest" width="26" height="22" patternUnits="userSpaceOnUse">
+        <rect width="26" height="22" fill="#D9D9D9"/>
+        <circle cx="7" cy="7" r="4.5" fill="none" stroke="#8F8F8F" stroke-width="1.5"/>
+        <circle cx="19" cy="16" r="3.5" fill="none" stroke="#8F8F8F" stroke-width="1.5"/>
+      </pattern>
+      <pattern id="ballast" width="12" height="12" patternUnits="userSpaceOnUse">
+        <rect width="12" height="12" fill="#E4E0D6"/>
+        <path d="M0 12 L12 0" stroke="#A89F8A" stroke-width="1.4"/>
+      </pattern>
+      <marker id="pf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#004C80"/>
+      </marker>
+      <marker id="pfw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#3C7DB5"/>
+      </marker>
+    </defs>
+    <rect x="0" y="0" width="1600" height="900" fill="#ffffff"/>
+    <g id="root"></g>
+  </svg>
+</div>
+<div id="leiste">
+  <button id="bNeu" title="Neustart (R)">⏮ Neustart</button>
+  <button id="bZur" title="Zurück (←)">◀ Zurück</button>
+  <button id="bWdh" title="Szene wiederholen (W)">↺ Szene wiederholen</button>
+  <button id="bPause" title="Pause (P)">⏸ Pause</button>
+  <button id="bWeiter" title="Weiter (Leertaste / →)">Weiter ▶</button>
+  <span class="sp"></span>
+  <label>Tempo <input id="tempo" type="range" min="0.25" max="2" step="0.25" value="1"> <span id="tempoW">1×</span></label>
+  <span id="szene"></span>
+  <button id="bVoll" title="Vollbild (F)">⛶ Vollbild</button>
+</div>
+
+<script>
+// =====================================================================
+//  Farben (WGS-Vortragsformat) und Hilfsfunktionen
+// =====================================================================
+const F = {
+  blau: "#004C80", beton: "#C9D9E6", betonNeu: "#E3EDF5", verfuellt: "#9FB2C2",
+  text: "#333333", sub: "#666666", leise: "#777777", linie: "#AAAAAA",
+  wasser: "#3C7DB5", wasserFl: "rgba(60,125,181,0.38)", grundwasserFl: "rgba(60,125,181,0.13)",
+  luft: "#FFF3C4", luftRand: "#D8B84A", schlamm: "#8A6E4B", rot: "#8C1D18", hell: "#EAF1F6"
+};
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, s, attrs) {
+  const t = el("text", Object.assign({ x, y, "font-size": 22, fill: F.text }, attrs || {}), parent);
+  t.textContent = s;
+  return t;
+}
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const ease = v => { v = clamp01(v); return (1 - Math.cos(Math.PI * v)) / 2; };
+const lerp = (a, b, v) => a + (b - a) * v;
+const phase = (t, a, b) => clamp01((t - a) / (b - a));
+const komma = (v, n = 1) => v.toFixed(n).replace(".", ",");
+
+// Zeilenumbruch mit echter Textbreite
+const messCtx = document.createElement("canvas").getContext("2d");
+function umbrechen(s, size, breite, fett) {
+  messCtx.font = `${fett ? "bold " : ""}${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  const zeilen = []; let z = "";
+  for (const w of s.split(" ")) {
+    const probe = z ? z + " " + w : w;
+    if (messCtx.measureText(probe).width > breite && z) { zeilen.push(z); z = w; } else z = probe;
+  }
+  if (z) zeilen.push(z);
+  return zeilen;
+}
+// Absatz mit Umbruch; liefert die y-Position nach dem letzten Absatz
+function absatz(parent, x, y, s, size, breite, attrs, fett) {
+  for (const z of umbrechen(s, size, breite, fett)) {
+    text(parent, x, y, z, Object.assign({ "font-size": size }, attrs || {}, fett ? { "font-weight": "bold" } : {}));
+    y += size * 1.28;
+  }
+  return y;
+}
+
+// =====================================================================
+//  Maßstab des Schnitts: Tiefe d in m unter Gelände (negativ = darüber)
+// =====================================================================
+const K = 36, Y0 = 150;              // 36 px je Meter
+const y = d => Y0 + (d + 3.5) * K;
+const X0 = 40, X1 = 1060;            // Bodenausschnitt
+const CX = 560, B2 = 4.0 * K, WT = 0.8 * K;   // Kasten 8 m breit, Wand 0,8 m
+const GW = 2.0, FEST = 14.0, ENDE = 14.5;     // Grundwasser, tragfähig, Absenkebene
+const KAMMER = 2.5, DECKE = 0.8, SCHNEIDE = 0.6, SCHACHT = 1.2 * K;
+
+// =====================================================================
+//  Zeichnen eines Zustands
+//  p: s (Schneide), H (Bauhöhe), bau (0..1), kasten, schacht, schleuse,
+//     kompressor, wasser (Wasserspiegel im Kasten, Tiefe), luft (bool),
+//     strahl, schlamm, kuebel, ballast (0..1), beton (0..1),
+//     schachtBeton (0..1), frisch (bool), absenk (bool), labels [...],
+//     t (Zeit für Bewegungen), dimmen (bool)
+// =====================================================================
+function welt(g, p) {
+  const s = p.s || 0, H = p.H || 3.5, top = s - H;
+  // Boden
+  el("rect", { x: X0, y: y(0), width: X1 - X0, height: y(FEST) - y(0), fill: "url(#boden)" }, g);
+  el("rect", { x: X0, y: y(FEST), width: X1 - X0, height: 880 - y(FEST), fill: "url(#fest)" }, g);
+  el("line", { x1: X0, y1: y(FEST), x2: X1, y2: y(FEST), stroke: "#8F8F8F", "stroke-width": 2 }, g);
+  el("rect", { x: X0, y: y(GW), width: X1 - X0, height: 880 - y(GW), fill: F.grundwasserFl }, g);
+  el("line", { x1: X0, y1: y(0), x2: X1, y2: y(0), stroke: "#555", "stroke-width": 3 }, g);
+  // Grundwasserspiegel
+  el("line", { x1: X0, y1: y(GW), x2: X1, y2: y(GW), stroke: F.wasser, "stroke-width": 2.5, "stroke-dasharray": "14 8" }, g);
+  el("polygon", { points: `${X0 + 20},${y(GW) - 20} ${X0 + 42},${y(GW) - 20} ${X0 + 31},${y(GW) - 4}`, fill: "none", stroke: F.wasser, "stroke-width": 2.5 }, g);
+  hinterlegt(g, X0 + 52, y(GW) - 7, "Grundwasser", { fill: F.wasser, "font-size": 20 });
+
+  if (p.kasten) kasten(g, p, s, H, top);
+
+  // Absenkebene
+  if (p.absenk) {
+    el("line", { x1: CX - B2 - 60, y1: y(ENDE), x2: CX + B2 + 60, y2: y(ENDE), stroke: F.rot, "stroke-width": 2, "stroke-dasharray": "10 7" }, g);
+  }
+  for (const l of (p.labels || [])) beschriftung(g, l, p, s, top);
+  if (p.dimmen) el("rect", { x: 0, y: 0, width: 1090, height: 900, fill: "#ffffff", opacity: 0.82 }, g);
+}
+
+function hinterlegt(g, x, yy, s, attrs) {
+  const t = text(g, x, yy, s, attrs);
+  try {
+    const b = t.getBBox();
+    const r = el("rect", { x: b.x - 4, y: b.y - 1, width: b.width + 8, height: b.height + 2, fill: "#ffffff", opacity: 0.85, rx: 3 });
+    g.insertBefore(r, t);
+  } catch (e) { /* getBBox nicht verfügbar */ }
+  return t;
+}
+
+function kasten(g, p, s, H, top) {
+  const xl = CX - B2, xr = CX + B2, xil = xl + WT, xir = xr - WT;
+  const dK = s - KAMMER, dD = dK - DECKE;     // Unterkante Decke, Oberkante Decke
+  const kg = el("g", {}, g);
+  // Innenraum hell (Kasten ist hohl)
+  el("rect", { x: xil, y: y(top), width: xir - xil, height: y(s) - y(top), fill: "#ffffff" }, kg);
+  // Arbeitsraum: Luft / Wasser / Beton
+  const kammerPoly = (d0, d1) => {     // Innenquerschnitt zwischen Tiefe d0 und d1 (mit Schneide)
+    const xa = d => d <= s - SCHNEIDE ? xil : lerp(xil, xl + 3, (d - (s - SCHNEIDE)) / SCHNEIDE);
+    const xb = d => d <= s - SCHNEIDE ? xir : lerp(xir, xr - 3, (d - (s - SCHNEIDE)) / SCHNEIDE);
+    const ds = [d0, d1]; if (d0 < s - SCHNEIDE && d1 > s - SCHNEIDE) ds.splice(1, 0, s - SCHNEIDE);
+    const links = ds.map(d => `${xa(d)},${y(d)}`), rechts = ds.slice().reverse().map(d => `${xb(d)},${y(d)}`);
+    return links.concat(rechts).join(" ");
+  };
+  if (p.luft) el("polygon", { points: kammerPoly(dK, s), fill: F.luft }, kg);
+  if (p.wasser !== undefined && p.wasser !== null) {
+    const w = Math.max(dK, p.wasser);
+    if (w < s) el("polygon", { points: kammerPoly(w, s), fill: F.wasserFl }, kg);
+    if (w < s) el("line", { x1: xil, y1: y(w), x2: xir, y2: y(w), stroke: F.wasser, "stroke-width": 2 }, kg);
+  }
+  if (p.beton > 0) el("polygon", { points: kammerPoly(lerp(s, dK, p.beton), s), fill: F.verfuellt }, kg);
+  // Boden im Arbeitsraum: kleine Mulde unter der Mitte
+  el("path", { d: `M${xl + 6},${y(s)} Q${CX},${y(s + 0.45)} ${xr - 6},${y(s)} Z`, fill: "url(#boden)", stroke: "#999", "stroke-width": 1 }, kg);
+  // Ballast über der Decke
+  if (p.ballast > 0) {
+    const hb = lerp(0, Math.max(0, dD - top - 0.6), p.ballast);
+    el("rect", { x: xil, y: y(dD - hb), width: xir - xil, height: y(dD) - y(dD - hb), fill: "url(#ballast)" }, kg);
+  }
+  // Wände mit Schneide
+  const wand = (xa, xi, links) => {
+    const xo = xa, xin = xi;
+    const pts = [[xo, top], [xin, top], [xin, s - SCHNEIDE], [links ? xo + 3 : xo - 3, s], [xo, s]];
+    el("polygon", { points: pts.map(q => `${q[0]},${y(q[1])}`).join(" "), fill: F.beton, stroke: F.blau, "stroke-width": 2.5 }, kg);
+  };
+  wand(xl, xil, true); wand(xr, xir, false);
+  // Decke mit Durchbruch für den Schacht
+  const sx0 = CX - SCHACHT / 2, sx1 = CX + SCHACHT / 2;
+  el("rect", { x: xil, y: y(dD), width: sx0 - xil, height: y(dK) - y(dD), fill: F.beton, stroke: F.blau, "stroke-width": 2.5 }, kg);
+  el("rect", { x: sx1, y: y(dD), width: xir - sx1, height: y(dK) - y(dD), fill: F.beton, stroke: F.blau, "stroke-width": 2.5 }, kg);
+  // frisch betonierter Abschnitt oben
+  if (p.frisch) {
+    const f = 0.7;
+    el("rect", { x: xl, y: y(top), width: WT, height: f * K, fill: F.betonNeu, stroke: F.blau, "stroke-width": 2.5, "stroke-dasharray": "6 4" }, kg);
+    el("rect", { x: xir, y: y(top), width: WT, height: f * K, fill: F.betonNeu, stroke: F.blau, "stroke-width": 2.5, "stroke-dasharray": "6 4" }, kg);
+  }
+  // Schacht
+  const schachtOben = top - 0.8;
+  if (p.schacht) {
+    el("rect", { x: sx0, y: y(schachtOben), width: SCHACHT, height: y(dK) - y(schachtOben), fill: p.luft ? F.luft : "#ffffff", stroke: "#555", "stroke-width": 2 }, kg);
+    if (p.wasser !== undefined && p.wasser !== null && p.wasser < dK) {
+      el("rect", { x: sx0 + 1, y: y(p.wasser), width: SCHACHT - 2, height: y(dK) - y(p.wasser), fill: F.wasserFl }, kg);
+    }
+    if (p.schachtBeton > 0) {
+      const d1 = lerp(dK, schachtOben, p.schachtBeton);
+      el("rect", { x: sx0 + 1, y: y(d1), width: SCHACHT - 2, height: y(dK) - y(d1), fill: F.verfuellt }, kg);
+    }
+    // Leitersprossen
+    for (let d = schachtOben + 0.4; d < dK; d += 0.5)
+      el("line", { x1: sx0 + 8, y1: y(d), x2: sx1 - 8, y2: y(d), stroke: "#999", "stroke-width": 1.2 }, kg);
+  }
+  // Druckluftschleuse
+  if (p.schleuse) {
+    const lw = 2.4 * K, lh = 1.4 * K;
+    el("rect", { x: CX - lw / 2, y: y(schachtOben) - lh, width: lw, height: lh, rx: 6, fill: F.hell, stroke: F.blau, "stroke-width": 2.5 }, kg);
+    el("line", { x1: CX - lw / 2 + 8, y1: y(schachtOben) - lh / 2, x2: CX + lw / 2 - 8, y2: y(schachtOben) - lh / 2, stroke: F.blau, "stroke-width": 1.5, "stroke-dasharray": "5 4" }, kg);
+  }
+  // Kompressor mit Druckluftleitung
+  if (p.kompressor) {
+    const kx = 880, ky = y(0);
+    el("rect", { x: kx, y: ky - 46, width: 110, height: 46, rx: 5, fill: "#F0F0F0", stroke: "#555", "stroke-width": 2 }, kg);
+    text(kg, kx + 55, ky - 17, "Kompressor", { "font-size": 17, "text-anchor": "middle" });
+    const lx = CX + 1.2 * K, ly = y(schachtOben) - 0.7 * K;
+    el("path", { d: `M${kx},${ky - 30} L${lx + 60},${ky - 30} L${lx + 60},${ly} L${lx},${ly}`, fill: "none", stroke: F.luftRand, "stroke-width": 5 }, kg);
+    if (p.luftStrom) {
+      el("path", { d: `M${kx},${ky - 30} L${lx + 60},${ky - 30} L${lx + 60},${ly} L${lx},${ly}`, fill: "none", stroke: "#ffffff", "stroke-width": 2, "stroke-dasharray": "6 14", "stroke-dashoffset": -(p.t * 60) }, kg);
+    }
+  }
+  // Schlammabsaugung: Leitung vom Arbeitsraum nach oben zum Absetzbecken
+  if (p.schlamm !== undefined) {
+    const px = CX - 1.9 * K;
+    const pfad = [[px, y(s - 0.15)], [px, y(top - 0.4)], [180, y(top - 0.4)], [180, y(0) - 34]];
+    el("polyline", { points: pfad.map(q => q.join(",")).join(" "), fill: "none", stroke: F.schlamm, "stroke-width": 5 }, kg);
+    el("rect", { x: 120, y: y(0) - 34, width: 120, height: 34, fill: "#E8DDCC", stroke: "#555", "stroke-width": 2 }, kg);
+    text(kg, 180, y(0) - 42, "Schlamm", { "font-size": 17, "text-anchor": "middle", fill: F.text });
+    if (p.schlamm) {
+      const len = []; let L = 0;
+      for (let i = 1; i < pfad.length; i++) { const d = Math.hypot(pfad[i][0] - pfad[i - 1][0], pfad[i][1] - pfad[i - 1][1]); len.push(d); L += d; }
+      for (let k = 0; k < 18; k++) {
+        let u = ((p.t * 140 + k * L / 18) % L), i = 0;
+        while (u > len[i]) { u -= len[i]; i++; }
+        const a = pfad[i], b = pfad[i + 1], v = u / len[i];
+        el("circle", { cx: lerp(a[0], b[0], v), cy: lerp(a[1], b[1], v), r: 3.2, fill: F.schlamm }, kg);
+      }
+    }
+  }
+  // Wasserkanone
+  if (p.strahl) {
+    const nx = CX + 2.3 * K, ny = y(s - 1.7), zx = xl + 1.0 * K, zy = y(s + 0.05);
+    el("rect", { x: nx - 4, y: ny - 8, width: 30, height: 16, rx: 3, fill: "#555" }, kg);
+    el("line", { x1: nx, y1: ny, x2: zx, y2: zy, stroke: F.wasser, "stroke-width": 4, "stroke-dasharray": "10 6", "stroke-dashoffset": -(p.t * 90) }, kg);
+    for (let k = 0; k < 7; k++) {
+      const w = (p.t * 3 + k * 0.9) % 1;
+      el("circle", { cx: zx - 10 + 30 * Math.cos(k * 1.3) * w, cy: zy - 18 * w * Math.abs(Math.sin(k * 2.1)), r: 2.6, fill: F.wasser, opacity: 1 - w }, kg);
+    }
+  }
+  // Kübel (trockenes Absenken)
+  if (p.kuebel) {
+    const zyk = (p.t * 0.45) % 1, hoch = zyk < 0.5 ? zyk * 2 : 2 - zyk * 2;
+    const dy = lerp(s - 0.6, schachtOben - 0.2, ease(hoch));
+    el("line", { x1: CX, y1: y(schachtOben - 1.2), x2: CX, y2: y(dy) - 12, stroke: "#555", "stroke-width": 1.5 }, kg);
+    el("rect", { x: CX - 11, y: y(dy) - 12, width: 22, height: 16, fill: zyk < 0.5 ? "#B59C74" : "#ffffff", stroke: "#555", "stroke-width": 1.5 }, kg);
+  }
+  // Rohbau-Animation: oberhalb der Baugrenze noch nichts betoniert
+  if (p.bau !== undefined && p.bau < 1) {
+    const grenze = lerp(s, top, p.bau);
+    el("rect", { x: xl - 4, y: y(top) - 4, width: xr - xl + 8, height: y(grenze) - y(top) + 4, fill: "#ffffff" }, g);
+  }
+}
+
+// Beschriftungen mit Hinweislinie (Text rechts oder links vom Kasten)
+function beschriftung(g, name, p, s, top) {
+  const xl = CX - B2, xr = CX + B2, dK = s - KAMMER, dD = dK - DECKE, schachtOben = top - 0.8;
+  const L = {
+    "Schneide": [xr - 4, y(s) - 4, xr + 70, y(s) + 30],
+    "Arbeitsraum": [CX + 1.2 * K, y(s - 1.0), xr + 70, y(s - 1.3)],
+    "Decke": [xr - WT - 20, y(dD + 0.4), xr + 70, y(dD - 0.2)],
+    "Schacht": [CX + SCHACHT / 2, y(Math.max(dD - 1.2, top + 0.5)), xr + 70, y(Math.max(dD - 1.6, top + 0.2))],
+    "Druckluftschleuse": [CX + 1.2 * K, y(schachtOben) - 0.7 * K, CX + 3.6 * K, y(schachtOben) - 1.55 * K],
+    "Druckluft": [CX - 0.4 * K, y(s - 1.5), xr + 70, y(s - 2.2)],
+    "Wasserkanone": [CX + 2.5 * K, y(s - 1.7), xr + 70, y(s - 0.4)],
+    "Schlammabsaugung": [CX - 1.9 * K, y(top + 1.0), X0 + 10, y(top + 2.2)],
+    "Ballast": [CX - 2.6 * K, y(dD - 0.6), X0 + 10, y(dD - 0.2)],
+    "Aufstellebene": [xl, y(0), X0 + 10, y(0) - 10],
+    "Absenkebene": [xr + 60, y(ENDE), xr + 90, y(ENDE) + 34],
+    "tragfähiger Boden": [null, null, X0 + 10, y(FEST) + 70],
+    "Schluff, Sand, Kies": [null, null, X0 + 10, y(5)],
+    "Beton": [CX, y(s - 1.2), xr + 70, y(s - 1.3)],
+    "oben weiterbetonieren": [xr - 4, y(top + 0.3), xr + 70, y(top + 0.1)]
+  }[name];
+  if (!L) return;
+  const [ax, ay, tx, ty] = L;
+  const fett = ["tragfähiger Boden", "Schluff, Sand, Kies"].includes(name);
+  if (ax !== null) {
+    const ex = tx < ax ? tx + measure(name, 21) + 8 : tx - 6;
+    el("line", { x1: ax, y1: ay, x2: ex, y2: ty - 7, stroke: F.text, "stroke-width": 1.5 }, g);
+  }
+  hinterlegt(g, tx, ty, name, { "font-size": 21, "font-weight": fett ? "bold" : "normal", fill: name === "Absenkebene" ? F.rot : F.text });
+}
+function measure(s, size) { messCtx.font = `${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`; return messCtx.measureText(s).width; }
+
+// =====================================================================
+//  Rechte Spalte: Schritt, Frage, Stichpunkte, Druckanzeige
+// =====================================================================
+const PX = 1110, PW = 450;
+function spalte(g, sz, t, druck, druckText) {
+  text(g, PX, 175, sz.schritt || "", { "font-size": 20, fill: F.leise, "letter-spacing": 1 });
+  let yy = absatz(g, PX, 212, sz.titel, 32, PW, { fill: F.blau }, true) + 6;
+  if (sz.frage) yy = absatz(g, PX, yy + 8, sz.frage, 23, PW, { fill: F.sub, "font-style": "italic" }) + 12;
+  for (const [ab, s] of (sz.punkte || [])) {
+    if (t < ab) continue;
+    if (/^\d/.test(s)) { yy = absatz(g, PX, yy + 8, s, 23, PW) + 8; continue; }
+    text(g, PX, yy + 8, "•", { "font-size": 23, fill: F.blau });
+    yy = absatz(g, PX + 22, yy + 8, s, 23, PW - 22) + 8;
+  }
+  if (druck !== null) {
+    const by = 760, bw = PW, max = 1.5;
+    text(g, PX, by - 14, druckText || "Überdruck im Arbeitsraum", { "font-size": 20, fill: F.leise });
+    el("rect", { x: PX, y: by, width: bw, height: 30, rx: 4, fill: "#F0F0F0", stroke: F.linie, "stroke-width": 1.5 }, g);
+    el("rect", { x: PX, y: by, width: bw * clamp01(druck / max), height: 30, rx: 4, fill: F.luftRand }, g);
+    for (let v = 0; v <= max + 1e-9; v += 0.5) {
+      const xx = PX + bw * v / max;
+      el("line", { x1: xx, y1: by + 30, x2: xx, y2: by + 38, stroke: F.leise, "stroke-width": 1.5 }, g);
+      text(g, xx, by + 58, komma(v), { "font-size": 17, fill: F.leise, "text-anchor": "middle" });
+    }
+    text(g, PX + bw, by - 14, komma(druck, 2) + " bar", { "font-size": 22, "font-weight": "bold", fill: F.text, "text-anchor": "end" });
+  }
+}
+
+// Kopfzeile links
+function kopf(g, untertitel) {
+  text(g, X0, 62, "Druckluft-Senkkastengründung", { "font-size": 40, "font-weight": "bold", fill: F.blau });
+  if (untertitel) text(g, X0, 100, untertitel, { "font-size": 22, fill: F.sub });
+}
+
+// =====================================================================
+//  Einschübe: umgedrehtes Glas und Schleuse
+// =====================================================================
+function glas(g, t) {
+  const gx0 = 120, gx1 = 1000, wy = 470, by = 800;
+  el("rect", { x: gx0, y: 160, width: gx1 - gx0, height: 680, rx: 10, fill: "#ffffff", stroke: F.linie, "stroke-width": 2 }, g);
+  text(g, gx0 + 30, 210, "Versuch: ein Glas umgedreht ins Wasser drücken", { "font-size": 26, "font-weight": "bold", fill: F.text });
+  // Becken
+  el("rect", { x: 260, y: wy, width: 600, height: by - wy, fill: F.wasserFl }, g);
+  el("path", { d: `M260,${wy - 60} L260,${by} L860,${by} L860,${wy - 60}`, fill: "none", stroke: "#555", "stroke-width": 3 }, g);
+  // Glas
+  const gh = 210, gw = 150, cx = 560;
+  const rand = lerp(300, 690, ease(phase(t, 0.8, 4.5)));       // Unterkante (offen)
+  const tief = Math.max(0, rand - wy);
+  const luftH = gh / (1 + tief / 600);                            // Luft wird zusammengedrückt
+  const innen = rand - gh + luftH;                                // Wasserspiegel im Glas (y)
+  el("rect", { x: cx - gw / 2, y: rand - gh, width: gw, height: Math.min(gh, rand - (rand - gh)), fill: "#ffffff" }, g);
+  el("rect", { x: cx - gw / 2 + 2, y: rand - gh + 2, width: gw - 4, height: Math.max(0, innen - (rand - gh) - 2), fill: F.luft }, g);
+  if (innen < rand) el("rect", { x: cx - gw / 2 + 2, y: Math.max(innen, wy), width: gw - 4, height: rand - Math.max(innen, wy), fill: F.wasserFl }, g);
+  el("path", { d: `M${cx - gw / 2},${rand} L${cx - gw / 2},${rand - gh} L${cx + gw / 2},${rand - gh} L${cx + gw / 2},${rand}`, fill: "none", stroke: F.text, "stroke-width": 4 }, g);
+  el("line", { x1: 260, y1: wy, x2: 860, y2: wy, stroke: F.wasser, "stroke-width": 2.5 }, g);
+  text(g, cx, rand - gh + Math.min(70, (innen - (rand - gh)) / 2 + 8), "Luft", { "font-size": 26, "font-weight": "bold", "text-anchor": "middle", fill: "#8A6D10" });
+  // Hand-Pfeil
+  el("line", { x1: cx, y1: rand - gh - 110, x2: cx, y2: rand - gh - 18, stroke: F.blau, "stroke-width": 6, "marker-end": "url(#pf)" }, g);
+  if (t > 4.6) {
+    text(g, cx - gw / 2 - 14, innen + 8, "Wasser bleibt unten →", { "font-size": 19, fill: F.wasser, "text-anchor": "end" });
+    text(g, 290, by - 20, "Glas = Arbeitsraum · Luft = Druckluft", { "font-size": 24, "font-weight": "bold", fill: F.blau });
+  }
+}
+
+function schleuse(g, t, druckZiel) {
+  // Einschub rechts oben über dem Schnitt
+  const x0 = 640, y0 = 120, w = 420, h = 470;
+  el("rect", { x: x0, y: y0, width: w, height: h, rx: 10, fill: "#ffffff", stroke: F.blau, "stroke-width": 2.5 }, g);
+  text(g, x0 + 20, y0 + 38, "Druckluftschleuse (vergrößert)", { "font-size": 22, "font-weight": "bold", fill: F.blau });
+  const kx = x0 + 60, ky = y0 + 130, kw = 180, kh = 200;      // Schleusenkammer
+  const druck = druckZiel * ease(phase(t, 3, 7));
+  el("rect", { x: kx, y: ky, width: kw, height: kh, fill: druck > 0.01 ? F.luft : "#ffffff", stroke: F.text, "stroke-width": 4 }, g);
+  // Tür oben (nach draußen) und Tür unten (zum Schacht)
+  const obenOffen = t < 2.2, untenOffen = t > 7.6;
+  el("line", { x1: kx + 50, y1: ky, x2: kx + 130, y2: ky, stroke: obenOffen ? "#ffffff" : F.rot, "stroke-width": 7 }, g);
+  el("line", { x1: kx + 50, y1: ky + kh, x2: kx + 130, y2: ky + kh, stroke: untenOffen ? "#ffffff" : F.rot, "stroke-width": 7 }, g);
+  text(g, kx + kw + 14, ky + 6, obenOffen ? "Tür oben: offen" : "Tür oben: zu", { "font-size": 18, fill: obenOffen ? F.leise : F.rot });
+  text(g, kx + kw + 14, ky + kh + 6, untenOffen ? "Tür unten: offen" : "Tür unten: zu", { "font-size": 18, fill: untenOffen ? F.leise : F.rot });
+  // Schacht darunter
+  el("rect", { x: kx + 50, y: ky + kh, width: 80, height: y0 + h - (ky + kh) - 10, fill: druck > 0.01 && untenOffen ? F.luft : F.luft, stroke: "#555", "stroke-width": 2 }, g);
+  text(g, kx + 150, y0 + h - 30, "Schacht", { "font-size": 18, fill: F.leise });
+  text(g, kx, ky - 14, "draußen: normaler Luftdruck", { "font-size": 17, fill: F.leise });
+  // Person
+  let px = kx + 90, py;
+  if (t < 2.2) py = lerp(ky - 60, ky + 140, ease(phase(t, 0.3, 2.0)));
+  else if (t < 7.6) py = ky + 140;
+  else py = lerp(ky + 140, ky + kh + 70, ease(phase(t, 7.8, 10)));
+  const pg = el("g", { transform: `translate(${px},${py})` }, g);
+  el("circle", { cx: 0, cy: -48, r: 11, fill: F.blau }, pg);
+  el("line", { x1: 0, y1: -36, x2: 0, y2: 0, stroke: F.blau, "stroke-width": 6 }, pg);
+  el("line", { x1: 0, y1: 0, x2: -10, y2: 28, stroke: F.blau, "stroke-width": 6 }, pg);
+  el("line", { x1: 0, y1: 0, x2: 10, y2: 28, stroke: F.blau, "stroke-width": 6 }, pg);
+  el("line", { x1: -16, y1: -24, x2: 16, y2: -24, stroke: F.blau, "stroke-width": 6 }, pg);
+  // Phasentext
+  const phaseText = t < 2.2 ? "1 Einsteigen" : t < 3 ? "2 Tür oben schließen" : t < 7.6 ? "3 Druck langsam erhöhen" : "4 Tür unten öffnen, hinab";
+  text(g, x0 + 20, y0 + 72, phaseText, { "font-size": 21, "font-weight": "bold", fill: F.text });
+  return druck;
+}
+
+// =====================================================================
+//  Szenen
+// =====================================================================
+const S_A = 3.5, S_B = 9.0;
+const druckBei = (wsp) => Math.max(0, (wsp - GW) * 0.1);   // 0,1 bar je Meter unter GW
+
+const SZENEN = [
+  {
+    name: "Ausgangslage", dauer: 3,
+    schritt: "AUSGANGSLAGE",
+    titel: "Ein Schacht soll 14 m tief in den Boden",
+    frage: "Warum geht das hier nicht mit einer offenen Baugrube?",
+    punkte: [[0.5, "Grundwasser steht 2 m unter Gelände."], [1.2, "Darunter Schluff, Sand und Kies – voll Wasser."], [1.9, "Tragfähiger Boden erst ab 14 m Tiefe."]],
+    zustand: t => ({ labels: ["Schluff, Sand, Kies", "tragfähiger Boden"] }),
+    druck: () => null
+  },
+  {
+    name: "Kasten betonieren", dauer: 5.5,
+    schritt: "SCHRITT 1",
+    titel: "Kasten auf dem Gelände betonieren",
+    frage: null,
+    punkte: [[0.3, "Auf der Aufstellebene entsteht ein Kasten aus Stahlbeton – unten offen (Senkkasten, Caisson)."],
+             [2.5, "Unten: der Arbeitsraum. Seine Wände laufen in eine Schneide aus."], [4.0, "Darüber schließt eine Decke ab."]],
+    zustand: t => ({ kasten: true, s: 0, H: 3.5, bau: ease(phase(t, 0, 4.2)), schacht: t > 3.6,
+                     labels: t > 4.4 ? ["Schneide", "Arbeitsraum", "Decke", "Aufstellebene"] : [] }),
+    druck: () => null
+  },
+  {
+    name: "Trocken absenken", dauer: 8,
+    schritt: "SCHRITT 2",
+    titel: "Erst einmal trocken absenken",
+    frage: "Warum sinkt der Kasten von selbst?",
+    punkte: [[1, "Boden im Arbeitsraum lösen und durch den Schacht nach oben fördern."], [3.5, "Unter der Schneide fehlt dann der Boden – der Kasten sinkt durch sein Eigengewicht."]],
+    zustand: t => { const s = lerp(0, GW, ease(phase(t, 0.5, 7))); return { kasten: true, s, H: Math.max(3.5, s + 1.5), schacht: true, kuebel: true, t, labels: ["Schacht", "Schneide"] }; },
+    druck: () => null
+  },
+  {
+    name: "Unter dem Grundwasser", dauer: 7,
+    schritt: "SCHRITT 3",
+    titel: "Die Schneide taucht ins Grundwasser",
+    frage: "Was passiert jetzt im Arbeitsraum?",
+    punkte: [[4.2, "Wasser dringt von unten ein und steigt bis zum Grundwasserspiegel."], [5.2, "So kann niemand weiter graben."]],
+    zustand: t => { const s = lerp(GW, S_A, ease(phase(t, 0.2, 3))); const w = lerp(s, GW, ease(phase(t, 1.2, 4.2))); return { kasten: true, s, H: Math.max(3.5, s + 1.5), schacht: true, wasser: w, labels: ["Arbeitsraum"] }; },
+    druck: () => null
+  },
+  {
+    name: "Prinzip: umgedrehtes Glas", dauer: 7,
+    schritt: "DAS PRINZIP",
+    titel: "Wie bekommt man das Wasser heraus – ohne Pumpe?",
+    frage: null,
+    punkte: [[1.2, "Ein umgedrehtes Glas ins Wasser drücken: Die eingeschlossene Luft hält das Wasser draußen."],
+             [3.5, "Je tiefer das Glas, desto stärker drückt das Wasser – die Luft wird zusammengedrückt."]],
+    zustand: t => ({ kasten: true, s: S_A, H: S_A + 1.5, schacht: true, wasser: GW, dimmen: true, glas: true }),
+    druck: () => null
+  },
+  {
+    name: "Druckluft einleiten", dauer: 7,
+    schritt: "SCHRITT 4",
+    titel: "Druckluft drückt das Wasser hinaus",
+    frage: null,
+    punkte: [[0.6, "Oben auf dem Schacht sitzt die Druckluftschleuse – sie hält die Luft im Kasten."],
+             [1.8, "Ein Kompressor presst Luft hinein, bis das Wasser unter die Schneide verdrängt ist."],
+             [4.5, "Luftdruck = Wasserdruck an der Schneide: etwa 0,1 bar je Meter unter dem Grundwasser."]],
+    zustand: t => { const w = lerp(GW, S_A, ease(phase(t, 1.5, 5.5))); return { kasten: true, s: S_A, H: S_A + 1.5, schacht: true, schleuse: t > 0.4, kompressor: t > 0.4, luft: t > 1.5, luftStrom: t > 1.3 && t < 5.8, wasser: w, t, labels: t > 0.6 ? ["Druckluftschleuse", "Druckluft"] : [] }; },
+    druck: t => (t > 1.5 ? druckBei(lerp(GW, S_A, ease(phase(t, 1.5, 5.5)))) : 0)
+  },
+  {
+    name: "Boden lösen, Kasten sinkt", dauer: 12,
+    schritt: "SCHRITT 5",
+    titel: "Boden lösen und absaugen – der Kasten sinkt",
+    frage: "Warum muss der Luftdruck beim Absenken steigen?",
+    punkte: [[0.5, "Eine Wasserkanone löst den Boden unter der Schneide."], [2, "Die Schlammabsaugung pumpt ihn nach oben."],
+             [4, "Der Kasten sinkt durch Eigengewicht und Ballast; oben wird weiterbetoniert."], [7, "Mit jedem Meter Tiefe steigt der Luftdruck um etwa 0,1 bar."]],
+    zustand: t => { const s = lerp(S_A, S_B, phase(t, 0.5, 11.5)); return { kasten: true, s, H: s + 1.5, schacht: true, schleuse: true, kompressor: true, luft: true, luftStrom: true, wasser: s, strahl: true, schlamm: true, ballast: phase(t, 3, 11), frisch: t > 4, t,
+      labels: ["Wasserkanone", "Schlammabsaugung", "Druckluftschleuse"].concat(t > 4 ? ["Ballast", "oben weiterbetonieren"] : []) }; },
+    druck: t => druckBei(lerp(S_A, S_B, phase(t, 0.5, 11.5)))
+  },
+  {
+    name: "Durch die Schleuse", dauer: 11,
+    schritt: "ZWISCHENFRAGE",
+    titel: "Wie kommt man in den Arbeitsraum?",
+    frage: "… ohne dass die Druckluft entweicht?",
+    punkte: [[1, "Die Schleuse hat zwei Türen – nie sind beide zugleich offen."], [3.2, "Einschleusen: Tür oben zu, Druck langsam auf den Kammerdruck bringen, dann Tür unten auf."],
+             [8, "Ausschleusen nur langsam! Sonst bilden sich Stickstoffbläschen im Blut: Caissonkrankheit."]],
+    zustand: t => ({ kasten: true, s: S_B, H: S_B + 1.5, schacht: true, schleuse: true, kompressor: true, luft: true, wasser: S_B, ballast: 1, schlamm: false, labels: [] }),
+    druck: t => null,
+    einschub: "schleuse"
+  },
+  {
+    name: "Bis zur Absenkebene", dauer: 9,
+    schritt: "SCHRITT 6",
+    titel: "Absenken bis auf den tragfähigen Boden",
+    frage: "Welchen Vorteil hat der trockene Arbeitsraum jetzt?",
+    punkte: [[0.5, "Der Kasten sinkt weiter, bis die Schneide im tragfähigen Boden steht: Absenkebene."],
+             [6.5, "Im trockenen Arbeitsraum kann man die Gründungssohle ansehen und prüfen."]],
+    zustand: t => { const s = lerp(S_B, ENDE, ease(phase(t, 0.3, 6))); return { kasten: true, s, H: s + 1.5, schacht: true, schleuse: true, kompressor: true, luft: true, luftStrom: t < 6, wasser: s, strahl: t < 6, schlamm: t < 6, ballast: 1, t, absenk: true,
+      labels: ["Absenkebene", "tragfähiger Boden"] }; },
+    druck: t => druckBei(lerp(S_B, ENDE, ease(phase(t, 0.3, 6))))
+  },
+  {
+    name: "Arbeitsraum verfüllen", dauer: 8,
+    schritt: "SCHRITT 7",
+    titel: "Arbeitsraum mit Beton verfüllen",
+    frage: null,
+    punkte: [[0.5, "Arbeitsraum und Schacht werden mit Beton verfüllt."], [5, "Der abgesenkte Kasten ist jetzt selbst das Fundament."],
+             [6.2, "Beispiele (FK S. 178): Abwasserpumpwerke, U-Bahn-Schächte in Berlin."]],
+    zustand: t => { const b = ease(phase(t, 0.5, 4)), sb = ease(phase(t, 4, 6)); return { kasten: true, s: ENDE, H: ENDE + 1.5, schacht: true, schleuse: t < 6.5, kompressor: t < 6.5, luft: b < 1, wasser: ENDE, beton: b, schachtBeton: sb, ballast: 1, absenk: true, t,
+      labels: t > 1 ? ["Beton", "Absenkebene"] : [] }; },
+    druck: t => druckBei(ENDE) * (1 - ease(phase(t, 4, 6.5)))
+  },
+  {
+    name: "Zusammenfassung", dauer: 1,
+    schritt: "ZUSAMMENFASSUNG",
+    titel: "Druckluft-Senkkastengründung in vier Schritten",
+    frage: null,
+    punkte: [[0, "1  Kasten auf dem Gelände betonieren – unten offen."], [0, "2  Druckluft hält das Wasser aus dem Arbeitsraum."],
+             [0, "3  Boden unter der Schneide lösen und absaugen – der Kasten sinkt."], [0, "4  Auf der Absenkebene den Arbeitsraum mit Beton verfüllen."]],
+    zustand: t => ({ kasten: true, s: ENDE, H: ENDE + 1.5, schacht: true, beton: 1, schachtBeton: 1, ballast: 1, wasser: ENDE, absenk: true,
+                     labels: ["Aufstellebene", "Absenkebene", "tragfähiger Boden"] }),
+    druck: () => null
+  }
+];
+
+// =====================================================================
+//  Ablauf
+// =====================================================================
+const root = document.getElementById("root");
+const ui = {
+  neu: document.getElementById("bNeu"), zur: document.getElementById("bZur"), wdh: document.getElementById("bWdh"),
+  pause: document.getElementById("bPause"), weiter: document.getElementById("bWeiter"), voll: document.getElementById("bVoll"),
+  tempo: document.getElementById("tempo"), tempoW: document.getElementById("tempoW"), szene: document.getElementById("szene")
+};
+let aktiv = 0, zeit = 0, pause = false, tempo = 1, vorher = null, animZeit = 0;
+
+function zeichne() {
+  while (root.firstChild) root.removeChild(root.firstChild);
+  const sz = SZENEN[aktiv], t = zeit;
+  const p = sz.zustand(t);
+  p.t = animZeit;                                   // Bewegungen (Schlamm, Strahl) laufen auch nach Szenenende
+  welt(root, p);
+  if (p.glas) glas(root, t);
+  let druck = sz.druck(t), druckText = null;
+  if (sz.einschub === "schleuse") { druck = schleuse(root, t, druckBei(S_B)); druckText = "Überdruck in der Schleuse"; }
+  kopf(root, null);
+  spalte(root, sz, t, druck, druckText);
+  text(root, 1580, 890, `${aktiv + 1}/${SZENEN.length}`, { "font-size": 18, fill: "#9a9a9a", "text-anchor": "end" });
+}
+function gehe(i) {
+  aktiv = Math.max(0, Math.min(SZENEN.length - 1, i));
+  zeit = 0; pause = false;
+  ui.szene.textContent = `Szene ${aktiv + 1}/${SZENEN.length} · ${SZENEN[aktiv].name}`;
+  ui.weiter.disabled = aktiv === SZENEN.length - 1;
+  ui.zur.disabled = aktiv === 0;
+  ui.pause.textContent = "⏸ Pause";
+  zeichne();
+}
+function weiter() { if (aktiv < SZENEN.length - 1) gehe(aktiv + 1); }
+function zurueck() { if (aktiv > 0) gehe(aktiv - 1); }
+function pauseUm() { pause = !pause; ui.pause.textContent = pause ? "▶ Fortsetzen" : "⏸ Pause"; }
+function setTempo(v) { tempo = Math.max(0.25, Math.min(2, v)); ui.tempo.value = tempo; ui.tempoW.textContent = tempo.toLocaleString("de-DE") + "×"; }
+function vollbild() {
+  if (!document.fullscreenElement) (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement);
+  else (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+}
+ui.neu.onclick = () => gehe(0);
+ui.zur.onclick = zurueck;
+ui.wdh.onclick = () => gehe(aktiv);
+ui.pause.onclick = pauseUm;
+ui.weiter.onclick = weiter;
+ui.voll.onclick = vollbild;
+ui.tempo.oninput = () => setTempo(parseFloat(ui.tempo.value));
+document.querySelectorAll("#leiste button").forEach(b => b.addEventListener("mouseup", () => b.blur()));
+document.addEventListener("keydown", ev => {
+  if (ev.target && ev.target.tagName === "INPUT") { if (ev.key !== " ") return; }
+  switch (ev.key) {
+    case " ": case "ArrowRight": case "PageDown": ev.preventDefault(); weiter(); break;
+    case "ArrowLeft": case "PageUp": ev.preventDefault(); zurueck(); break;
+    case "r": case "R": gehe(0); break;
+    case "w": case "W": gehe(aktiv); break;
+    case "p": case "P": pauseUm(); break;
+    case "f": case "F": vollbild(); break;
+    case "+": setTempo(tempo + 0.25); break;
+    case "-": setTempo(tempo - 0.25); break;
+  }
+});
+function schleife(ts) {
+  if (vorher === null) vorher = ts;
+  const dt = Math.min(0.1, (ts - vorher) / 1000); vorher = ts;
+  if (!pause) {
+    animZeit += dt * tempo;
+    zeit = Math.min(SZENEN[aktiv].dauer, zeit + dt * tempo);
+  }
+  zeichne();
+  requestAnimationFrame(schleife);
+}
+// Prüfhilfe (nur für Tests): Szene i zum Zeitpunkt t zeigen
+window.__zeige = (i, t) => { gehe(i); zeit = t; pause = true; ui.pause.textContent = "▶ Fortsetzen"; zeichne(); };
+window.__status = () => ({ aktiv, zeit, pause, tempo, n: SZENEN.length });
+gehe(0);
+// Prüfhilfe: Datei.html#szene=5&t=3.5 zeigt Szene 5 (ab 1 gezählt) zur Zeit 3,5 s
+const h = /szene=(\d+)(?:&t=([\d.]+))?/.exec(location.hash);
+if (h) { window.__zeige(parseInt(h[1]) - 1, parseFloat(h[2] || "0")); animZeit = parseFloat(h[2] || "0"); zeichne(); }
+requestAnimationFrame(schleife);
+</script>
+</body>
+</html>
